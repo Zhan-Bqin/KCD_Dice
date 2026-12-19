@@ -87,6 +87,11 @@ void UDiceMainMenuWidget::SetDifficulty(EDiceAIDifficulty InDifficulty)
 	BP_OnDifficultyChanged(InDifficulty);
 }
 
+void UDiceMainMenuWidget::SetDifficultyByIndex(int32 Index)
+{
+	SetDifficulty(static_cast<EDiceAIDifficulty>(FMath::Clamp(Index, 0, 2)));
+}
+
 void UDiceMainMenuWidget::StartGame()
 {
 	if (ADicePlayerController* PC = Cast<ADicePlayerController>(GetOwningPlayer()))

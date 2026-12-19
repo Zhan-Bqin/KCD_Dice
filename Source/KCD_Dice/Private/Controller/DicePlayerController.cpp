@@ -30,8 +30,11 @@ void ADicePlayerController::BeginPlay()
 		GM->OnGameOver.AddDynamic(this, &ADicePlayerController::HandleGameOver);
 
 		// 优先使用 GameMode 配置的控件类（可为自定义 WBP），未配置则用代码默认界面
-		TSubclassOf<UDiceMainMenuWidget> MenuClass =
-			GM->MainMenuWidgetClass ? GM->MainMenuWidgetClass : UDiceMainMenuWidget::StaticClass();
+		TSubclassOf<UDiceMainMenuWidget> MenuClass = UDiceMainMenuWidget::StaticClass();
+		if (GM->MainMenuWidgetClass)
+		{
+			MenuClass = GM->MainMenuWidgetClass;
+		}
 		MainMenuWidget = CreateWidget<UDiceMainMenuWidget>(this, MenuClass);
 	}
 	else
@@ -59,8 +62,11 @@ void ADicePlayerController::StartGame(EDiceAIDifficulty Difficulty)
 		MainMenuWidget = nullptr;
 	}
 
-	TSubclassOf<UDiceGameWidget> HUDClass =
-		GM->GameWidgetClass ? GM->GameWidgetClass : UDiceGameWidget::StaticClass();
+	TSubclassOf<UDiceGameWidget> HUDClass = UDiceGameWidget::StaticClass();
+	if (GM->GameWidgetClass)
+	{
+		HUDClass = GM->GameWidgetClass;
+	}
 	GameWidget = CreateWidget<UDiceGameWidget>(this, HUDClass);
 	if (GameWidget)
 	{
@@ -74,8 +80,11 @@ void ADicePlayerController::StartGame(EDiceAIDifficulty Difficulty)
 void ADicePlayerController::HandleGameOver(int32 WinnerIndex, int32 FinalScore)
 {
 	const ADiceGameModeBase* GM = GetDiceGameMode();
-	TSubclassOf<UDiceResultWidget> ResultClass =
-		(GM && GM->ResultWidgetClass) ? GM->ResultWidgetClass : UDiceResultWidget::StaticClass();
+	TSubclassOf<UDiceResultWidget> ResultClass = UDiceResultWidget::StaticClass();
+	if (GM && GM->ResultWidgetClass)
+	{
+		ResultClass = GM->ResultWidgetClass;
+	}
 	ResultWidget = CreateWidget<UDiceResultWidget>(this, ResultClass);
 	if (ResultWidget)
 	{

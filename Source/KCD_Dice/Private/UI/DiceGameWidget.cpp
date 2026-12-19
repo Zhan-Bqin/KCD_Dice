@@ -151,6 +151,17 @@ ADiceGameState* UDiceGameWidget::GetGameState() const
 	return GameMode ? GameMode->GetDiceGameState() : nullptr;
 }
 
+bool UDiceGameWidget::IsPlayerTurn() const
+{
+	const ADiceGameState* GS = GetGameState();
+	return GS && GS->ActivePlayerIndex == 0;
+}
+
+FString UDiceGameWidget::GetPlayerDisplayName(int32 PlayerIndex) const
+{
+	return GetPlayerName(PlayerIndex);
+}
+
 void UDiceGameWidget::RefreshScores()
 {
 	const ADiceGameState* GS = GameMode ? GameMode->GetDiceGameState() : nullptr;

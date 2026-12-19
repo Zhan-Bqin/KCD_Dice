@@ -28,6 +28,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dice|UI")
 	ADiceGameState* GetGameState() const;
 
+	/** 当前是否轮到人类玩家（下标0）行动 */
+	UFUNCTION(BlueprintPure, Category = "Dice|UI")
+	bool IsPlayerTurn() const;
+
+	/** 玩家显示名：0=你，1=AI（热座模式为玩家2），用于分数栏/播报文本 */
+	UFUNCTION(BlueprintPure, Category = "Dice|UI")
+	FString GetPlayerDisplayName(int32 PlayerIndex) const;
+
 	// ---------- WBP 意图接口（按钮 OnClicked 直接绑定） ----------
 
 	UFUNCTION(BlueprintCallable, Category = "Dice|UI")

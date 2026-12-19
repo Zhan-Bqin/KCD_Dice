@@ -24,6 +24,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Dice|UI")
 	void SetDifficulty(EDiceAIDifficulty InDifficulty);
 
+	/** 按索引设置难度（0=简单 1=普通 2=困难），适配 ComboBoxString 的 GetSelectedIndex */
+	UFUNCTION(BlueprintCallable, Category = "Dice|UI")
+	void SetDifficultyByIndex(int32 Index);
+
 	UFUNCTION(BlueprintPure, Category = "Dice|UI")
 	EDiceAIDifficulty GetSelectedDifficulty() const { return SelectedDifficulty; }
 
