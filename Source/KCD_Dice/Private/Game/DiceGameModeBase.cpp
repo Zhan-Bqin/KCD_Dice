@@ -9,6 +9,7 @@
 #include "UI/DiceResultWidget.h"
 #include "TimerManager.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogDice, Log, All);
 
@@ -58,11 +59,20 @@ void ADiceGameModeBase::BeginPlay()
 	}
 
 	// 生成牌桌表现导演（桌面/骰子/相机）
+	// 牌桌表现导演：优先使用关卡中预放置的实例（资产模式在实例上配置），否则自动生成
 	if (TableDirectorClass)
 	{
-		FActorSpawnParameters SpawnParams;
-		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		TableDirector = GetWorld()->SpawnActor<ADiceTableDirector>(TableDirectorClass, SpawnParams);
+		for (TActorIterator<ADiceTableDirector> It(GetWorld()); It; ++It)
+		{
+			TableDirector = *It;
+			break;
+		}
+		if (!TableDirector)
+		{
+			FActorSpawnParameters SpawnParams;
+			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			TableDirector = GetWorld()->SpawnActor<ADiceTableDirector>(TableDirectorClass, SpawnParams);
+		}
 		if (TableDirector)
 		{
 			TableDirector->InitTable(this);
@@ -86,6 +96,20 @@ ADiceGameState* ADiceGameModeBase::GetDiceGameState() const
 	return GetGameState<ADiceGameState>();
 }
 
+void ADiceGameModeBase::AddMatchLog(EDiceLogType InLogType, const FString& Line)
+{
+	OnMatchLog.Broadcast(InLogType, Line);
+}
+
+FString ADiceGameModeBase::GetPlayerName(int32 PlayerIndex) const
+{
+	if (PlayerIndex == 0)
+	{
+		return TEXT("你");
+	}
+	return bEnableAI ? TEXT("AI") : TEXT("玩家2");
+}
+
 void ADiceGameModeBase::SetPhase(EDiceGamePhase NewPhase)
 {
 	if (ADiceGameState* GS = GetDiceGameState())
@@ -107,6 +131,9 @@ void ADiceGameModeBase::StartTurn()
 	GS->SelectedMask = 0;
 	UE_LOG(LogDice, Log, TEXT("========== 玩家%d 的回合（总分 %d / %d） =========="),
 		GS->ActivePlayerIndex + 1, GS->GetTotalScore(GS->ActivePlayerIndex), GS->TargetScore);
+	AddMatchLog(EDiceLogType::System, FString::Printf(TEXT("—— %s 的回合（总分 %d / %d）——"),
+		*GetPlayerName(GS->ActivePlayerIndex), GS->GetTotalScore(GS->ActivePlayerIndex), GS->TargetScore));
+	OnTurnStarted.Broadcast(GS->ActivePlayerIndex);
 	RollActiveDice(KCD::MaxDiceCount);
 }
 
@@ -129,12 +156,17 @@ void ADiceGameModeBase::RollActiveDice(int32 NumDice)
 	}
 	UE_LOG(LogDice, Log, TEXT("[掷骰] 玩家%d 掷 %d 颗：%s（回合分 %d）"),
 		GS->ActivePlayerIndex + 1, NumDice, *FacesStr, GS->TurnScore);
+	AddMatchLog(EDiceLogType::Roll, FString::Printf(TEXT("%s 掷 %d 颗：%s（回合分 %d）"),
+		*GetPlayerName(GS->ActivePlayerIndex), NumDice, *FacesStr, GS->TurnScore));
 	OnDiceRolled.Broadcast(GS->ActivePlayerIndex, GS->CurrentFaces);
 
 	if (!ScoringEngine.HasAnyScore(GS->CurrentFaces))
 	{
 		UE_LOG(LogDice, Log, TEXT("[爆掉] 玩家%d 无任何计分组合，回合分 %d 清零！"),
 			GS->ActivePlayerIndex + 1, GS->TurnScore);
+		AddMatchLog(EDiceLogType::Bust, FString::Printf(TEXT("%s 爆掉！回合分 %d 清零"),
+			*GetPlayerName(GS->ActivePlayerIndex), GS->TurnScore));
+		OnBust.Broadcast(GS->ActivePlayerIndex, GS->TurnScore);
 		EndTurn(true);
 		return;
 	}
@@ -210,6 +242,9 @@ bool ADiceGameModeBase::ConfirmSelection()
 	const int32 Remaining = GS->CurrentFaces.Num();
 	UE_LOG(LogDice, Log, TEXT("[保留] +%d 分，回合分 %d，剩余 %d 颗%s"),
 		Score, GS->TurnScore, Remaining, Remaining == 0 ? TEXT("（热骰！续掷可重掷全部 6 颗）") : TEXT(""));
+	AddMatchLog(EDiceLogType::Keep, FString::Printf(TEXT("%s 保留 +%d 分，回合分 %d，剩余 %d 颗%s"),
+		*GetPlayerName(GS->ActivePlayerIndex), Score, GS->TurnScore, Remaining,
+		Remaining == 0 ? TEXT("（热骰！）") : TEXT("")));
 	OnSelectionConfirmed.Broadcast(Score, GS->TurnScore, Remaining);
 
 	SetPhase(EDiceGamePhase::BankOrReroll);
@@ -228,6 +263,8 @@ bool ADiceGameModeBase::RequestBank()
 	GS->TotalScores[PlayerIndex] += GS->TurnScore;
 	UE_LOG(LogDice, Log, TEXT("[落袋] 玩家%d 入账 %d 分，总分 %d / %d"),
 		PlayerIndex + 1, GS->TurnScore, GS->TotalScores[PlayerIndex], GS->TargetScore);
+	AddMatchLog(EDiceLogType::Bank, FString::Printf(TEXT("%s 落袋 +%d 分，总分 %d / %d"),
+		*GetPlayerName(PlayerIndex), GS->TurnScore, GS->TotalScores[PlayerIndex], GS->TargetScore));
 
 	if (GS->TotalScores[PlayerIndex] >= GS->TargetScore)
 	{
@@ -235,6 +272,8 @@ bool ADiceGameModeBase::RequestBank()
 		SetPhase(EDiceGamePhase::GameOver);
 		UE_LOG(LogDice, Log, TEXT("========== 玩家%d 获胜！最终比分 %d : %d =========="),
 			PlayerIndex + 1, GS->GetTotalScore(0), GS->GetTotalScore(1));
+		AddMatchLog(EDiceLogType::System, FString::Printf(TEXT("%s 获胜！最终比分 %d : %d"),
+			*GetPlayerName(PlayerIndex), GS->GetTotalScore(0), GS->GetTotalScore(1)));
 		OnGameOver.Broadcast(PlayerIndex, GS->TotalScores[PlayerIndex]);
 		return true;
 	}
@@ -253,6 +292,8 @@ bool ADiceGameModeBase::RequestReroll()
 	const int32 NumToRoll = GS->GetDiceToRollCount();
 	UE_LOG(LogDice, Log, TEXT("[续掷] 玩家%d 押上回合分 %d，重掷 %d 颗"),
 		GS->ActivePlayerIndex + 1, GS->TurnScore, NumToRoll);
+	AddMatchLog(EDiceLogType::System, FString::Printf(TEXT("%s 押上回合分 %d，续掷 %d 颗"),
+		*GetPlayerName(GS->ActivePlayerIndex), GS->TurnScore, NumToRoll));
 	RollActiveDice(NumToRoll);
 	return true;
 }

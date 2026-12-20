@@ -32,6 +32,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnDiceSelectionChanged, int32, Sel
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnDiceSelectionConfirmed, int32, Score, int32, TurnScore, int32, RemainingDice);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnDiceTurnEnded, int32, PlayerIndex, int32, GainedScore, bool, bBusted);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnDiceGameOver, int32, WinnerIndex, int32, FinalScore);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnDiceMatchLog, EDiceLogType, InLogType, const FString&, Line);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnDiceBust, int32, PlayerIndex, int32, LostScore);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDiceTurnStarted, int32, NewPlayerIndex);
 
 UCLASS()
 class KCD_DICE_API ADiceGameModeBase : public AGameModeBase
@@ -69,6 +72,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dice")
 	ADiceGameState* GetDiceGameState() const;
 
+	/** 牌桌导演（鼠标点选骰子时反查下标用） */
+	UFUNCTION(BlueprintPure, Category = "Dice")
+	ADiceTableDirector* GetTableDirector() const { return TableDirector; }
+
+	/** 写入一条对局信息流（GM 各节点与 AI 决策调用，WBP 滚动框显示） */
+	UFUNCTION(BlueprintCallable, Category = "Dice")
+	void AddMatchLog(EDiceLogType InLogType, const FString& Line);
+
 	const FDiceProbabilityTable& GetProbabilityTable() const { return ProbabilityTable; }
 
 	// ---------- 事件广播（供 UI / AI / 日志订阅） ----------
@@ -91,6 +102,18 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Dice|Events")
 	FOnDiceGameOver OnGameOver;
 
+	/** 对局信息流（掷骰/保留/落袋/爆掉/AI决策/系统） */
+	UPROPERTY(BlueprintAssignable, Category = "Dice|Events")
+	FOnDiceMatchLog OnMatchLog;
+
+	/** 爆掉（清零前广播，LostScore 为被清零的回合分，供横幅提示） */
+	UPROPERTY(BlueprintAssignable, Category = "Dice|Events")
+	FOnDiceBust OnBust;
+
+	/** 新回合开始（NewPlayerIndex：0=玩家 1=AI，供横幅提示） */
+	UPROPERTY(BlueprintAssignable, Category = "Dice|Events")
+	FOnDiceTurnStarted OnTurnStarted;
+
 	// ---------- 规则配置 ----------
 
 	/** 目标分数，先达到者获胜 */
@@ -99,7 +122,7 @@ public:
 
 	/** 回合切换延迟（秒），便于观察结算 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Config, Category = "Dice|Rules")
-	float TurnTransitionDelay = 1.5f;
+	float TurnTransitionDelay = 2.0f;
 
 	/** 随机种子，0 = 每局随机；非 0 可用于复现调试 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Config, Category = "Dice|Rules")
@@ -143,6 +166,7 @@ private:
 	void SetPhase(EDiceGamePhase NewPhase);
 	void ScheduleNextTurn();
 	TArray<int32> GetSelectedFaces() const;
+	FString GetPlayerName(int32 PlayerIndex) const;
 
 	FDiceScoringEngine ScoringEngine;
 	FDiceProbabilityTable ProbabilityTable;

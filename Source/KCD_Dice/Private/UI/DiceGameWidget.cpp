@@ -21,6 +21,9 @@ void UDiceGameWidget::InitWidget(ADiceGameModeBase* InGameMode)
 		GameMode->OnSelectionChanged.AddDynamic(this, &UDiceGameWidget::HandleSelectionChanged);
 		GameMode->OnSelectionConfirmed.AddDynamic(this, &UDiceGameWidget::HandleSelectionConfirmed);
 		GameMode->OnTurnEnded.AddDynamic(this, &UDiceGameWidget::HandleTurnEnded);
+		GameMode->OnMatchLog.AddDynamic(this, &UDiceGameWidget::HandleMatchLog);
+		GameMode->OnBust.AddDynamic(this, &UDiceGameWidget::HandleBust);
+		GameMode->OnTurnStarted.AddDynamic(this, &UDiceGameWidget::HandleTurnStarted);
 	}
 }
 
@@ -31,6 +34,11 @@ void UDiceGameWidget::NativeConstruct()
 	{
 		BuildTree();
 		bTreeBuilt = true;
+	}
+	// 订阅玩家光标事件（WASD 选骰）
+	if (ADicePlayerController* PC = Cast<ADicePlayerController>(GetOwningPlayer()))
+	{
+		PC->OnCursorChanged.AddDynamic(this, &UDiceGameWidget::HandleCursorChanged);
 	}
 	RefreshScores();
 	RefreshButtons();
@@ -46,6 +54,13 @@ void UDiceGameWidget::NativeDestruct()
 		GameMode->OnSelectionChanged.RemoveAll(this);
 		GameMode->OnSelectionConfirmed.RemoveAll(this);
 		GameMode->OnTurnEnded.RemoveAll(this);
+		GameMode->OnMatchLog.RemoveAll(this);
+		GameMode->OnBust.RemoveAll(this);
+		GameMode->OnTurnStarted.RemoveAll(this);
+	}
+	if (ADicePlayerController* PC = Cast<ADicePlayerController>(GetOwningPlayer()))
+	{
+		PC->OnCursorChanged.RemoveAll(this);
 	}
 	Super::NativeDestruct();
 }
@@ -216,7 +231,15 @@ void UDiceGameWidget::RefreshDiceButtons()
 		if (bVisible)
 		{
 			DiceLabels[i]->SetText(FText::AsNumber(GS->CurrentFaces[i]));
-			DiceUI::SetButtonHighlight(DiceButtons[i], (CurrentMask & (1 << i)) != 0);
+			const bool bSelected = (CurrentMask & (1 << i)) != 0;
+			DiceUI::SetButtonHighlight(DiceButtons[i], bSelected);
+			if (!bSelected)
+			{
+				// 光标所在骰子用稍亮底色区分（默认占位 UI 的 WASD 反馈）
+				DiceButtons[i]->SetBackgroundColor(i == CursorIndex
+					? FLinearColor(0.3f, 0.3f, 0.36f)
+					: FLinearColor(0.15f, 0.15f, 0.18f));
+			}
 		}
 	}
 }
@@ -262,6 +285,7 @@ void UDiceGameWidget::HandlePhaseChanged(EDiceGamePhase NewPhase)
 void UDiceGameWidget::HandleDiceRolled(int32 PlayerIndex, const TArray<int32>& Faces)
 {
 	CurrentMask = 0;
+	CursorIndex = 0;
 	if (MessageText)
 	{
 		MessageText->SetText(FText::FromString(
@@ -332,6 +356,43 @@ void UDiceGameWidget::HandleTurnEnded(int32 PlayerIndex, int32 GainedScore, bool
 	RefreshTurnScore();
 	RefreshDiceButtons();
 	BP_OnTurnEnded(PlayerIndex, GainedScore, bBusted);
+}
+
+void UDiceGameWidget::HandleCursorChanged(int32 InCursorIndex)
+{
+	CursorIndex = InCursorIndex;
+	RefreshDiceButtons();
+	BP_OnCursorChanged(InCursorIndex);
+}
+
+void UDiceGameWidget::HandleMatchLog(EDiceLogType InLogType, const FString& Line)
+{
+	BP_OnMatchLog(InLogType, Line);
+}
+
+void UDiceGameWidget::HandleBust(int32 PlayerIndex, int32 LostScore)
+{
+	BP_OnBust(PlayerIndex, LostScore);
+}
+
+void UDiceGameWidget::HandleTurnStarted(int32 NewPlayerIndex)
+{
+	BP_OnTurnStarted(NewPlayerIndex);
+}
+
+UTextBlock* UDiceGameWidget::CreateLogLine(const FString& Line, FLinearColor Color, int32 FontSize)
+{
+	UTextBlock* TextBlock = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+	if (TextBlock)
+	{
+		TextBlock->SetText(FText::FromString(Line));
+		TextBlock->SetColorAndOpacity(FSlateColor(Color));
+		FSlateFontInfo Font = TextBlock->GetFont();
+		Font.Size = FontSize;
+		TextBlock->SetFont(Font);
+		TextBlock->SetAutoWrapText(true);
+	}
+	return TextBlock;
 }
 
 void UDiceGameWidget::HandleDiceClick(int32 DiceIndex)

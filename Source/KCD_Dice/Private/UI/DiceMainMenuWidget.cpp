@@ -75,7 +75,7 @@ void UDiceMainMenuWidget::BuildDefaultTree()
 	AddRow(QuitButton, 16);
 
 	AddRow(DiceUI::MakeText(WidgetTree,
-		TEXT("操作：数字键1~6/点击按钮选骰 · Enter确认 · B落袋 · R续掷"), 14,
+		TEXT("操作：WASD移动光标 E选骰 · 鼠标左键点选骰子 · Enter确认 · B落袋 · R续掷"), 14,
 		FLinearColor(0.55f, 0.55f, 0.55f)), 40);
 
 }

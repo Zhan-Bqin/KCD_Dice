@@ -14,6 +14,8 @@ class UDiceGameWidget;
 class UDiceResultWidget;
 enum class EDiceAIDifficulty : uint8;
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDiceCursorChanged, int32, CursorIndex);
+
 UCLASS()
 class KCD_DICE_API ADicePlayerController : public APlayerController
 {
@@ -27,6 +29,23 @@ public:
 
 	/** 主菜单"开始游戏"：设置难度、切换 HUD、开启对局 */
 	void StartGame(EDiceAIDifficulty Difficulty);
+
+	// ---------- WASD 光标选骰 ----------
+
+	/** 移动光标（-1 左 / +1 右，循环），A/D 与 W/S 调用 */
+	UFUNCTION(BlueprintCallable, Category = "Dice")
+	void MoveCursor(int32 Direction);
+
+	/** 切换光标所指骰子的保留状态（Space 调用） */
+	UFUNCTION(BlueprintCallable, Category = "Dice")
+	void ToggleCursorDice();
+
+	UFUNCTION(BlueprintPure, Category = "Dice")
+	int32 GetCursorIndex() const { return CursorIndex; }
+
+	/** 光标变化广播（WBP 高亮 / 3D 骰子抬升订阅） */
+	UPROPERTY(BlueprintAssignable, Category = "Dice|Events")
+	FOnDiceCursorChanged OnCursorChanged;
 
 	// ---------- 意图接口（键盘与 UMG 共用） ----------
 
@@ -48,6 +67,27 @@ private:
 	UFUNCTION()
 	void HandleGameOver(int32 WinnerIndex, int32 FinalScore);
 
+	UFUNCTION()
+	void HandleDiceRolledResetCursor(int32 PlayerIndex, const TArray<int32>& Faces);
+
+	UFUNCTION()
+	void HandleSelectionConfirmedClampCursor(int32 Score, int32 TurnScore, int32 RemainingDice);
+
+	void BroadcastCursor();
+	void KeyCursorLeft();
+	void KeyCursorRight();
+	void KeyToggleCursor();
+
+	/** 鼠标左键点击 3D 骰子选骰（射线 → Director 反查下标） */
+	void HandleMouseSelect();
+
+	void KeyConfirm();
+	void KeyBank();
+	void KeyReroll();
+
+	/** 当前光标所指骰子下标（仅 Selecting 阶段有意义） */
+	int32 CursorIndex = 0;
+
 	UPROPERTY()
 	TObjectPtr<UDiceMainMenuWidget> MainMenuWidget;
 
@@ -60,15 +100,4 @@ private:
 	/** 启用 AI 时仅玩家1（下标0）行动回合可操作；热座模式不限制 */
 	bool IsHumanTurn() const;
 
-	// BindKey 只接受 void() 签名（不支持载荷参数），为每个数字键提供无参包装
-	void KeyToggleDice(int32 DiceIndex);
-	void KeyToggleDice0() { KeyToggleDice(0); }
-	void KeyToggleDice1() { KeyToggleDice(1); }
-	void KeyToggleDice2() { KeyToggleDice(2); }
-	void KeyToggleDice3() { KeyToggleDice(3); }
-	void KeyToggleDice4() { KeyToggleDice(4); }
-	void KeyToggleDice5() { KeyToggleDice(5); }
-	void KeyConfirm();
-	void KeyBank();
-	void KeyReroll();
 };

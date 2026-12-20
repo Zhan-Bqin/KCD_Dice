@@ -19,6 +19,18 @@ enum class EDiceGamePhase : uint8
 	GameOver		UMETA(DisplayName = "对局结束")
 };
 
+/** 对局信息流类型（WBP 滚动框按类型着色） */
+UENUM(BlueprintType)
+enum class EDiceLogType : uint8
+{
+	Roll	UMETA(DisplayName = "掷骰"),
+	Keep	UMETA(DisplayName = "保留"),
+	Bank	UMETA(DisplayName = "落袋"),
+	Bust	UMETA(DisplayName = "爆掉"),
+	AI		UMETA(DisplayName = "AI决策"),
+	System	UMETA(DisplayName = "系统")
+};
+
 UCLASS()
 class KCD_DICE_API ADiceGameState : public AGameStateBase
 {

@@ -18,8 +18,31 @@ class KCD_DICE_API ADiceAIController : public AController
 	GENERATED_BODY()
 
 public:
-	/** 由 GameMode 在开局时调用：绑定事件、初始化大脑与难度 */
+	/** 由 GameMode 开局时调用：绑定事件、初始化大脑与难度 */
 	void InitAI(ADiceGameModeBase* InGameMode, int32 InPlayerIndex, EDiceAIDifficulty Difficulty);
+
+protected:
+	// ---------- 行动节奏（秒，可在 BP 子类调整） ----------
+
+	/** 思考延迟下限 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dice|AI Pacing")
+	float ThinkDelayMin = 1.0f;
+
+	/** 思考延迟上限 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dice|AI Pacing")
+	float ThinkDelayMax = 2.0f;
+
+	/** 逐颗勾选骰子的间隔 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dice|AI Pacing")
+	float DiceToggleInterval = 0.5f;
+
+	/** 勾选完毕后确认前的停顿 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dice|AI Pacing")
+	float ConfirmDelay = 0.8f;
+
+	/** 落袋/续掷"先宣布后执行"的间隔，让玩家看清 AI 意图 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Dice|AI Pacing")
+	float DecisionActionDelay = 1.0f;
 
 private:
 	UFUNCTION()
@@ -33,6 +56,7 @@ private:
 	void ToggleNextDie();
 	void FinishSelection();
 	void ThinkBankOrReroll();
+	void ExecuteBankOrReroll();
 	void CancelPendingActions();
 
 	UPROPERTY()
@@ -46,6 +70,11 @@ private:
 
 	FTimerHandle ThinkTimerHandle;
 	FTimerHandle ActionTimerHandle;
+	FTimerHandle ConfirmTimerHandle;
+	FTimerHandle DecisionTimerHandle;
+
+	/** 待执行的落袋/续掷决策（true=落袋） */
+	bool bPendingBank = false;
 
 	/** 待执行的保留掩码与已勾选掩码（逐颗勾选的可视化节奏） */
 	uint8 PendingMask = 0;

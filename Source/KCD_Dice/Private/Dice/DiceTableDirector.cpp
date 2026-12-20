@@ -3,6 +3,7 @@
 #include "Dice/DiceTableDirector.h"
 #include "Dice/DiceActor.h"
 #include "Game/DiceGameModeBase.h"
+#include "Controller/DicePlayerController.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -11,10 +12,13 @@
 #include "Camera/CameraActor.h"
 #include "GameFramework/PlayerController.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogDiceTable, Log, All);
+
 ADiceTableDirector::ADiceTableDirector()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	DiceClass = ADiceActor::StaticClass();
 }
 
 void ADiceTableDirector::InitTable(ADiceGameModeBase* InGameMode)
@@ -25,24 +29,62 @@ void ADiceTableDirector::InitTable(ADiceGameModeBase* InGameMode)
 		return;
 	}
 
-	BuildEnvironment();
+	if (bAutoBuildEnvironment)
+	{
+		BuildEnvironment();
+	}
+
+	// 相机：优先指向场景中的棋盘 Actor，否则占位模式自造俯视相机
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (PC)
+	{
+		if (ViewTargetOverride)
+		{
+			PC->SetViewTarget(ViewTargetOverride);
+		}
+		else if (bAutoBuildEnvironment)
+		{
+			ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(
+				FVector(0, -850, 950), FRotator(-48.f, 90.f, 0.f));
+			if (Camera)
+			{
+				PC->SetViewTarget(Camera);
+			}
+		}
+	}
+
 	VisualRandom.GenerateNewSeed();
 
-	// 骰子演员池
-	for (int32 i = 0; i < 6; ++i)
+	// 骰子按锚点生成（DiceClass 指向自定义 BP 骰子）
 	{
-		ADiceActor* Die = GetWorld()->SpawnActor<ADiceActor>(FVector(0, 0, -1000), FRotator::ZeroRotator);
-		if (Die)
+		TSubclassOf<ADiceActor> SpawnClass = ADiceActor::StaticClass();
+		if (DiceClass)
 		{
-			Die->HideDie();
-			DicePool.Add(Die);
+			SpawnClass = DiceClass;
 		}
+		for (int32 i = 0; i < 6; ++i)
+		{
+			ADiceActor* Die = GetWorld()->SpawnActor<ADiceActor>(SpawnClass, ThrowOrigin, FRotator::ZeroRotator);
+			if (Die)
+			{
+				Die->HideDie();
+				DicePool.Add(Die);
+			}
+		}
+		UE_LOG(LogDiceTable, Log, TEXT("[Director] 已按类 %s 在锚点 %s 生成 %d 颗骰子，棋盘范围 %s"),
+			*GetNameSafe(SpawnClass), *ThrowOrigin.ToString(), DicePool.Num(), *BoardSize.ToString());
 	}
 
 	GameMode->OnDiceRolled.AddDynamic(this, &ADiceTableDirector::HandleDiceRolled);
 	GameMode->OnSelectionChanged.AddDynamic(this, &ADiceTableDirector::HandleSelectionChanged);
 	GameMode->OnSelectionConfirmed.AddDynamic(this, &ADiceTableDirector::HandleSelectionConfirmed);
 	GameMode->OnTurnEnded.AddDynamic(this, &ADiceTableDirector::HandleTurnEnded);
+
+	// 光标悬停表现（WASD 选骰）
+	if (ADicePlayerController* DicePC = Cast<ADicePlayerController>(PC))
+	{
+		DicePC->OnCursorChanged.AddDynamic(this, &ADiceTableDirector::HandleCursorChanged);
+	}
 }
 
 void ADiceTableDirector::BuildEnvironment()
@@ -90,16 +132,6 @@ void ADiceTableDirector::BuildEnvironment()
 	Sky->Intensity = 1.f;
 	Sky->RegisterComponent();
 
-	// 俯视相机：从玩家侧看向骰盘
-	if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
-	{
-		ACameraActor* Camera = GetWorld()->SpawnActor<ACameraActor>(
-			FVector(0, -850, 950), FRotator(-48.f, 90.f, 0.f));
-		if (Camera)
-		{
-			PC->SetViewTarget(Camera);
-		}
-	}
 }
 
 void ADiceTableDirector::HandleDiceRolled(int32 PlayerIndex, const TArray<int32>& Faces)
@@ -115,13 +147,17 @@ void ADiceTableDirector::HandleDiceRolled(int32 PlayerIndex, const TArray<int32>
 	}
 
 	const int32 NumDice = FMath::Min(Faces.Num(), DicePool.Num());
+	const FVector2D BoardCenter(ThrowOrigin.X, ThrowOrigin.Y);
 	for (int32 i = 0; i < NumDice; ++i)
 	{
 		ActiveSlots.Add(i);
-		const FVector Location(
-			-250.f + i * 100.f + VisualRandom.FRandRange(-20.f, 20.f),
-			VisualRandom.FRandRange(-150.f, 150.f),
-			300.f);
+		const float RowOffset = (i - (NumDice - 1) * 0.5f) * DiceSpacing;
+		const FVector Location = ThrowOrigin + FVector(
+			RowOffset + VisualRandom.FRandRange(-0.2f, 0.2f) * DiceSpacing,
+			VisualRandom.FRandRange(-1.5f, 1.5f) * DiceSpacing,
+			0.f);
+		// 定格约束：XY 钳制进棋盘，Z 吸附棋盘表面
+		DicePool[i]->SetSettleBounds(BoardCenter, BoardSize * 0.5f, ThrowOrigin.Z);
 		DicePool[i]->ThrowDie(Location, Faces[i], VisualRandom);
 	}
 }
@@ -174,4 +210,31 @@ void ADiceTableDirector::HandleTurnEnded(int32 PlayerIndex, int32 GainedScore, b
 	}
 	ActiveSlots.Reset();
 	LastSelectionMask = 0;
+}
+
+void ADiceTableDirector::HandleCursorChanged(int32 CursorIndex)
+{
+	for (int32 i = 0; i < ActiveSlots.Num(); ++i)
+	{
+		if (DicePool.IsValidIndex(ActiveSlots[i]) && DicePool[ActiveSlots[i]])
+		{
+			DicePool[ActiveSlots[i]]->SetCursorHover(i == CursorIndex);
+		}
+	}
+}
+
+int32 ADiceTableDirector::FindDiceIndex(const ADiceActor* Die) const
+{
+	if (!Die)
+	{
+		return INDEX_NONE;
+	}
+	for (int32 i = 0; i < ActiveSlots.Num(); ++i)
+	{
+		if (DicePool.IsValidIndex(ActiveSlots[i]) && DicePool[ActiveSlots[i]] == Die)
+		{
+			return i;
+		}
+	}
+	return INDEX_NONE;
 }

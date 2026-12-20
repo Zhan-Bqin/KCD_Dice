@@ -36,6 +36,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dice|UI")
 	FString GetWinnerName() const;
 
+	/** 玩家（下标0）最终总分 */
+	UFUNCTION(BlueprintPure, Category = "Dice|UI")
+	int32 GetPlayerScore() const;
+
+	/** 对手（下标1，AI 或热座玩家2）最终总分 */
+	UFUNCTION(BlueprintPure, Category = "Dice|UI")
+	int32 GetOpponentScore() const;
+
+	/** 玩家显示名：0=你，1=AI（热座模式为玩家2），用于双方比分栏 */
+	UFUNCTION(BlueprintPure, Category = "Dice|UI")
+	FString GetPlayerDisplayName(int32 PlayerIndex) const;
+
 	/** 读取最终比分等完整对局数据 */
 	UFUNCTION(BlueprintPure, Category = "Dice|UI")
 	ADiceGameState* GetGameState() const;

@@ -42,6 +42,27 @@ ADiceGameState* UDiceResultWidget::GetGameState() const
 	return GameMode ? GameMode->GetDiceGameState() : nullptr;
 }
 
+int32 UDiceResultWidget::GetPlayerScore() const
+{
+	const ADiceGameState* GS = GetGameState();
+	return GS ? GS->GetTotalScore(0) : 0;
+}
+
+int32 UDiceResultWidget::GetOpponentScore() const
+{
+	const ADiceGameState* GS = GetGameState();
+	return GS ? GS->GetTotalScore(1) : 0;
+}
+
+FString UDiceResultWidget::GetPlayerDisplayName(int32 PlayerIndex) const
+{
+	if (PlayerIndex == 0)
+	{
+		return TEXT("你");
+	}
+	return (GameMode && GameMode->bEnableAI) ? TEXT("AI") : TEXT("玩家2");
+}
+
 void UDiceResultWidget::BuildDefaultTree()
 {
 	UOverlay* Root = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass());

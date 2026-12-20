@@ -69,6 +69,26 @@ public:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Dice|UI")
 	void BP_OnTurnEnded(int32 PlayerIndex, int32 GainedScore, bool bBusted);
 
+	/** WASD 光标移动（NewCursorIndex 为当前骰子下标），WBP 据此做光标高亮 */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Dice|UI")
+	void BP_OnCursorChanged(int32 NewCursorIndex);
+
+	/** 对局信息流：WBP 滚动框按 InLogType 着色追加一行并 ScrollToEnd */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Dice|UI")
+	void BP_OnMatchLog(EDiceLogType InLogType, const FString& Line);
+
+	/** 爆掉强提示：LostScore 为被清零的回合分（红色横幅/震屏） */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Dice|UI")
+	void BP_OnBust(int32 PlayerIndex, int32 LostScore);
+
+	/** 新回合开始：NewPlayerIndex 0=你 1=AI（回合横幅） */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Dice|UI")
+	void BP_OnTurnStarted(int32 NewPlayerIndex);
+
+	/** 创建一条日志行文本（每条日志调用一次，返回新实例供 AddChild 到滚动框） */
+	UFUNCTION(BlueprintCallable, Category = "Dice|UI")
+	UTextBlock* CreateLogLine(const FString& Line, FLinearColor Color, int32 FontSize = 16);
+
 protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
@@ -90,6 +110,10 @@ private:
 	UFUNCTION() void HandleSelectionChanged(int32 SelectedMask, int32 PreviewScore);
 	UFUNCTION() void HandleSelectionConfirmed(int32 Score, int32 TurnScore, int32 RemainingDice);
 	UFUNCTION() void HandleTurnEnded(int32 PlayerIndex, int32 GainedScore, bool bBusted);
+	UFUNCTION() void HandleCursorChanged(int32 InCursorIndex);
+	UFUNCTION() void HandleMatchLog(EDiceLogType InLogType, const FString& Line);
+	UFUNCTION() void HandleBust(int32 PlayerIndex, int32 LostScore);
+	UFUNCTION() void HandleTurnStarted(int32 NewPlayerIndex);
 
 	UFUNCTION() void OnConfirmClicked();
 	UFUNCTION() void OnBankClicked();
@@ -120,5 +144,6 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UTextBlock>> DiceLabels;
 
 	int32 CurrentMask = 0;
+	int32 CursorIndex = 0;
 	bool bTreeBuilt = false;
 };
